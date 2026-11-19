@@ -16,6 +16,11 @@ pages:
     nav_name: "Archive"
     nav_default: ""
 
+# Content repo (chuntfm/content), read at build time. Relative to this folder.
+# CI checks it out to ./content and sets SITE__CONTENT__PATH.
+content:
+  path: "../chuntfm-content"
+
 api:
   base: "https://api.chunt.org"
   schedule_previous: "/schedule/previous"

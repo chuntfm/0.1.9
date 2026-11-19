@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros.html" import content_row %}
+{% block title %}{{ content_page.title | e }} - {{ config.site.title }}{% endblock %}
+{% block description %}{{ (content_page.description or config.site.description) | e }}{% endblock %}
+{% block head %}
+{%- for href in content_page.css %}
+    <link rel="stylesheet" href="{{ href | e }}">
+{%- endfor %}
+{% endblock %}
+{% block content %}
+<div id="content-table">
+    {% call content_row(content_page.label | upper | e, id="page-row", body_id="page-body") %}
+        <div class="page-text"{% if content_page.js %} data-page-js="{{ content_page.js | join(' ') | e }}"{% endif %}>
+{{ content_page.html }}
+        </div>
+    {% endcall %}
+</div>
+{% endblock %}

@@ -19,7 +19,10 @@
     function updateDocTitle() {
         var pageEl = document.getElementById("swup-content");
         var page = pageEl ? pageEl.getAttribute("data-page") : "home";
-        if (page && page !== "home") {
+        var title = pageEl ? pageEl.getAttribute("data-title") : null;
+        if (title) {
+            document.title = title + " - " + getBaseTitle();
+        } else if (page && page !== "home") {
             document.title = page.charAt(0).toUpperCase() + page.slice(1) + " - " + getBaseTitle();
         } else {
             document.title = getBaseTitle();

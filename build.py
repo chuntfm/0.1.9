@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 from jinja2 import Environment, FileSystemLoader
+from markdown_it import MarkdownIt
 
 try:
     import rjsmin
@@ -28,6 +29,10 @@ ROOT = Path(__file__).parent
 DIST = ROOT / "dist"
 TEMPLATES = ROOT / "templates"
 STATIC = ROOT / "static"
+
+CONTENT_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
+URL_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
 def apply_env_overrides(config, prefix="SITE"):
@@ -208,6 +213,113 @@ def generate_sitemap(config, pages):
     return "\n".join(lines)
 
 
+def split_front_matter(text, source):
+    """Split a Markdown file into its YAML header (dict) and body."""
+    m = FRONT_MATTER.match(text.replace("\r\n", "\n"))
+    if not m:
+        raise ValueError(f"{source}: needs a YAML header between two '---' lines")
+    try:
+        meta = yaml.safe_load(m.group(1)) or {}
+    except yaml.YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        where = f" in header line {mark.line + 1}" if mark else ""
+        raise ValueError(
+            f"{source}: YAML header is not valid{where} ({getattr(e, 'problem', None) or e}). "
+            "Text with a colon in it needs quotes."
+        ) from None
+    if not isinstance(meta, dict):
+        raise ValueError(f"{source}: YAML header must be a list of fields")
+    return meta, text.replace("\r\n", "\n")[m.end():]
+
+
+def page_url(url, prefix):
+    """Resolve a relative URL against the page's folder; others pass through."""
+    if not url or url.startswith(("/", "#", "?")) or URL_SCHEME.match(url):
+        return url
+    return prefix + url
+
+
+def render_markdown(md, body, prefix):
+    """Render Markdown to HTML with relative link and image URLs made absolute."""
+    tokens = md.parse(body)
+    for token in tokens:
+        for child in token.children or []:
+            if child.type == "image":
+                child.attrSet("src", page_url(child.attrGet("src"), prefix))
+            elif child.type == "link_open":
+                child.attrSet("href", page_url(child.attrGet("href"), prefix))
+    return md.renderer.render(tokens, md.options, {})
+
+
+def load_content_pages(config, base_path):
+    """Read pages from the content repo (config["content"]["path"]).
+
+    A page is pages/<name>.md, or pages/<name>/index.md with its own files
+    (css, js, images) next to it. The YAML header needs a title; label,
+    description, css and js are optional, other fields are kept in "meta".
+    Returns page dicts sorted by name; [] if the content folder is missing.
+    """
+    path = (config.get("content") or {}).get("path") or ""
+    content_dir = ROOT / path if path else None
+    if content_dir is None or not content_dir.is_dir():
+        print(f"Warning: content folder {path or '(not set)'} not found, building without content pages")
+        return []
+    pages_dir = content_dir / "pages"
+    if not pages_dir.is_dir():
+        return []
+
+    md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
+    taken = {p["slug"] for p in config.get("pages", [])} | {"static"}
+    found = {}
+    for entry in sorted(pages_dir.iterdir()):
+        if entry.name.startswith("."):
+            continue
+        if entry.is_dir():
+            name, md_file = entry.name, entry / "index.md"
+            if not md_file.is_file():
+                raise ValueError(f"pages/{name}/: folder needs an index.md")
+        elif entry.suffix == ".md":
+            name, md_file = entry.stem, entry
+        else:
+            raise ValueError(f"pages/{entry.name}: pages/ holds only .md files and page folders")
+        if name in found:
+            raise ValueError(f"pages/{name}: exists both as {name}.md and as {name}/")
+        if not CONTENT_NAME.match(name):
+            raise ValueError(f"pages/{entry.name}: name must be lowercase letters, numbers and hyphens")
+        if name in taken:
+            raise ValueError(f"pages/{entry.name}: name {name!r} is already used by the site")
+
+        meta, body = split_front_matter(md_file.read_text(encoding="utf-8"), f"pages/{md_file.relative_to(pages_dir)}")
+        if not meta.get("title"):
+            raise ValueError(f"pages/{md_file.relative_to(pages_dir)}: header needs a title")
+
+        prefix = f"{base_path}/{name}/"
+        files = {}
+        for kind in ("css", "js"):
+            listed = meta.get(kind) or []
+            listed = [listed] if isinstance(listed, str) else listed
+            if listed and not entry.is_dir():
+                raise ValueError(f"pages/{entry.name}: {kind} needs the folder form, pages/{name}/index.md")
+            for f in listed:
+                target = (entry / f).resolve()
+                if entry.resolve() not in target.parents or not target.is_file():
+                    raise ValueError(f"pages/{name}/index.md: {kind} file {f!r} not found in pages/{name}/")
+            files[kind] = [prefix + f for f in listed]
+
+        found[name] = {
+            "slug": name,
+            "title": str(meta["title"]),
+            "label": str(meta.get("label") or meta["title"]),
+            "description": meta.get("description"),
+            "css": files["css"],
+            "js": files["js"],
+            "html": render_markdown(md, body, prefix),
+            "meta": meta,
+            "dir": entry if entry.is_dir() else None,
+        }
+    return list(found.values())
+
+
 def build():
     # Check if minification is enabled (any non-empty MINIFY env var)
     do_minify = bool(os.environ.get("MINIFY", ""))
@@ -244,10 +356,15 @@ def build():
     logo["src"] = logo_url(logo["src"], assets, local)
     print(f"Logo: {logo['name']} ({logo['src']})")
 
-    # Build client config (exclude sensitive data like email)
+    # Content pages from the content repo (read before dist is cleared, so errors keep the old build)
+    content_pages = load_content_pages(config, base_path)
+    print(f"Content pages: {', '.join(p['slug'] for p in content_pages) or 'none'}")
+
+    # Build client config (exclude sensitive data like email, and the local content path)
     client_config = json.loads(json.dumps(config))
     if "links" in client_config and "email" in client_config["links"]:
         del client_config["links"]["email"]
+    client_config.pop("content", None)
 
     config_json = json.dumps(client_config, indent=2)
 
@@ -301,6 +418,23 @@ def build():
             page_dir.mkdir(parents=True, exist_ok=True)
             (page_dir / "index.html").write_text(html)
 
+    # Render content pages: dist/{name}/index.html, plus the page folder's own files
+    for content_page in content_pages:
+        html = env.get_template("pages/content.html").render(
+            config=config,
+            config_json=config_json,
+            current_page=content_page["slug"],
+            random_quote=random_quote,
+            logo=logo,
+            content_page=content_page,
+        )
+        page_dir = DIST / content_page["slug"]
+        if content_page["dir"]:
+            shutil.copytree(content_page["dir"], page_dir, ignore=shutil.ignore_patterns("index.md", ".*"))
+        else:
+            page_dir.mkdir()
+        (page_dir / "index.html").write_text(html)
+
     # Render 404
     page_404 = env.get_template("404.html").render(
         config=config,
@@ -331,7 +465,7 @@ def build():
                 js_file.write_text(minify_js(js_file.read_text()))
 
     # Generate sitemap
-    sitemap = generate_sitemap(config, pages)
+    sitemap = generate_sitemap(config, pages + content_pages)
     (DIST / "sitemap.xml").write_text(sitemap)
 
     # Copy favicon to root for browser default requests

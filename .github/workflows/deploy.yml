@@ -25,6 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check out content
+        uses: actions/checkout@v4
+        with:
+          repository: chuntfm/content
+          path: content
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -41,6 +47,7 @@ jobs:
           SITE__LINKS__EMAIL: ${{ secrets.SITE__LINKS__EMAIL }}
           SITE__ANALYTICS__GOATCOUNTER__ENABLED: ${{ secrets.SITE__ANALYTICS__GOATCOUNTER__ENABLED }}
           SITE__ANALYTICS__GOATCOUNTER__URL: ${{ secrets.SITE__ANALYTICS__GOATCOUNTER__URL }}
+          SITE__CONTENT__PATH: content
           MINIFY: "1"
         run: python build.py
 

@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}{{ config.site.title }}{% endblock %}</title>
-    <meta name="description" content="{{ config.site.description }}">
+    <meta name="description" content="{% block description %}{{ config.site.description }}{% endblock %}">
     <meta name="theme-color" content="{{ config.theme.light.bg }}" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="{{ config.theme.dark.bg }}" media="(prefers-color-scheme: dark)">
     <link rel="icon" type="image/x-icon" href="{{ assets }}/images/web/favicons/favicon.ico">
@@ -50,6 +50,7 @@
     <script>
         window.SITE_CONFIG = {{ config_json }};
     </script>
+    {%- block head %}{% endblock %}
 </head>
 <body>
 
@@ -167,7 +168,7 @@
 </header>
 
 <!-- SWAPPABLE CONTENT -->
-<main id="swup-content" class="transition-main" data-page="{{ current_page }}" tabindex="-1">
+<main id="swup-content" class="transition-main" data-page="{{ current_page }}"{% if content_page is defined %} data-title="{{ content_page.title | e }}"{% endif %} tabindex="-1">
 {% block content %}{% endblock %}
 </main>
 
@@ -193,6 +194,7 @@
 <script src="{{ local }}/js/theme.js"></script>
 <script src="{{ local }}/js/record.js"></script>
 <script src="{{ local }}/js/shutters.js"></script>
+<script src="{{ local }}/js/page-scripts.js"></script>
 <script src="{{ local }}/js/swup-init.js"></script>
 {% if config.analytics.goatcounter.enabled %}
 <script data-goatcounter="{{ config.analytics.goatcounter.url or ('https://' ~ config.analytics.goatcounter.id ~ '.goatcounter.com/count') }}"
