@@ -871,8 +871,32 @@ html.is-changing .transition-main {
 }
 
 /* === CONTENT PAGES (chuntfm/content, templates/pages/content.html) === */
-#page-row .cell-label {
+/* First row: # title and intro in the middle column; then one row per ## section */
+.content-page .cell-label {
     white-space: normal;
+    text-transform: uppercase;
+}
+
+.page-title {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
+}
+
+.page-title + .page-text {
+    margin-top: 0.75rem;
+}
+
+@media (max-width: 768px) {
+    #page-title-row .cell-label {
+        display: none;
+    }
+
+    .page-title {
+        font-size: 1.3rem;
+    }
 }
 
 .page-text > * + * {
@@ -909,11 +933,11 @@ html.is-changing .transition-main {
     margin-top: 0.25rem;
 }
 
-.page-text a {
+.content-page a {
     color: inherit;
 }
 
-.page-text a:hover {
+.content-page a:hover {
     color: var(--highlight);
 }
 

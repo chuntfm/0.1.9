@@ -8,11 +8,21 @@
 {%- endfor %}
 {% endblock %}
 {% block content %}
-<div id="content-table">
-    {% call content_row(content_page.label | upper | e, id="page-row", body_id="page-body") %}
-        <div class="page-text"{% if content_page.js %} data-page-js="{{ content_page.js | join(' ') | e }}"{% endif %}>
-{{ content_page.html }}
+<div id="content-table" class="content-page"{% if content_page.js %} data-page-js="{{ content_page.js | join(' ') | e }}"{% endif %}>
+    {% call content_row("", id="page-title-row") %}
+        <h1 class="page-title">{{ content_page.heading }}</h1>
+        {%- if content_page.intro %}
+        <div class="page-text">
+{{ content_page.intro }}
+        </div>
+        {%- endif %}
+    {% endcall %}
+    {%- for section in content_page.sections %}
+    {% call content_row(section.label) %}
+        <div class="page-text">
+{{ section.html }}
         </div>
     {% endcall %}
+    {%- endfor %}
 </div>
 {% endblock %}

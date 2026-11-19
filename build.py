@@ -8,6 +8,7 @@ import re
 import shutil
 import urllib.request
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 import yaml
@@ -31,7 +32,7 @@ TEMPLATES = ROOT / "templates"
 STATIC = ROOT / "static"
 
 CONTENT_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
+FRONT_MATTER = re.compile(r"\A---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n|\Z)", re.S)
 URL_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
@@ -214,12 +215,18 @@ def generate_sitemap(config, pages):
 
 
 def split_front_matter(text, source):
-    """Split a Markdown file into its YAML header (dict) and body."""
-    m = FRONT_MATTER.match(text.replace("\r\n", "\n"))
+    """Split a Markdown file into its YAML header (dict) and body.
+
+    The header is optional; without one the dict is empty.
+    """
+    text = text.replace("\r\n", "\n")
+    if not text.startswith("---"):
+        return {}, text
+    m = FRONT_MATTER.match(text)
     if not m:
-        raise ValueError(f"{source}: needs a YAML header between two '---' lines")
+        raise ValueError(f"{source}: YAML header needs a closing '---' line")
     try:
-        meta = yaml.safe_load(m.group(1)) or {}
+        meta = yaml.safe_load(m.group(1) or "") or {}
     except yaml.YAMLError as e:
         mark = getattr(e, "problem_mark", None)
         where = f" in header line {mark.line + 1}" if mark else ""
@@ -229,7 +236,7 @@ def split_front_matter(text, source):
         ) from None
     if not isinstance(meta, dict):
         raise ValueError(f"{source}: YAML header must be a list of fields")
-    return meta, text.replace("\r\n", "\n")[m.end():]
+    return meta, text[m.end():]
 
 
 def page_url(url, prefix):
@@ -239,8 +246,15 @@ def page_url(url, prefix):
     return prefix + url
 
 
-def render_markdown(md, body, prefix):
-    """Render Markdown to HTML with relative link and image URLs made absolute."""
+def render_page(md, body, prefix, source):
+    """Render a page's Markdown into its title, intro and sections.
+
+    A top-level # on the first line is the title, each top-level ## starts a
+    section with its heading as the label, smaller headings stay in the text.
+    Relative link and image URLs are made absolute.
+    Returns (title_html, title_text, intro_html, [{"label", "html"}]);
+    the title parts are None without a #.
+    """
     tokens = md.parse(body)
     for token in tokens:
         for child in token.children or []:
@@ -248,15 +262,45 @@ def render_markdown(md, body, prefix):
                 child.attrSet("src", page_url(child.attrGet("src"), prefix))
             elif child.type == "link_open":
                 child.attrSet("href", page_url(child.attrGet("href"), prefix))
-    return md.renderer.render(tokens, md.options, {})
+
+    def inline(token):
+        return md.renderer.renderInline(token.children, md.options, {})
+
+    title_html = title_text = None
+    if tokens and tokens[0].type == "heading_open" and tokens[0].tag == "h1":
+        title_html = inline(tokens[1])
+        title_text = "".join(c.content for c in tokens[1].children if c.type in ("text", "code_inline")).strip()
+        tokens = tokens[3:]
+
+    current = {"label": None, "tokens": []}
+    parts = [current]
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token.type == "heading_open" and token.level == 0 and token.tag in ("h1", "h2"):
+            if token.tag == "h1":
+                raise ValueError(f"{source}: only one # heading, on the first line of the text")
+            current = {"label": inline(tokens[i + 1]), "tokens": []}
+            parts.append(current)
+            i += 3
+            continue
+        current["tokens"].append(token)
+        i += 1
+
+    def render(part):
+        return md.renderer.render(part["tokens"], md.options, {})
+
+    sections = [{"label": p["label"], "html": render(p)} for p in parts[1:]]
+    return title_html, title_text, render(parts[0]), sections
 
 
 def load_content_pages(config, base_path):
     """Read pages from the content repo (config["content"]["path"]).
 
     A page is pages/<name>.md, or pages/<name>/index.md with its own files
-    (css, js, images) next to it. The YAML header needs a title; label,
-    description, css and js are optional, other fields are kept in "meta".
+    (css, js, images) next to it. It needs a # heading as its first line or a
+    title in the YAML header; description, css and js are optional, other
+    fields are kept in "meta". See render_page() for the page structure.
     Returns page dicts sorted by name; [] if the content folder is missing.
     """
     path = (config.get("content") or {}).get("path") or ""
@@ -289,9 +333,8 @@ def load_content_pages(config, base_path):
         if name in taken:
             raise ValueError(f"pages/{entry.name}: name {name!r} is already used by the site")
 
-        meta, body = split_front_matter(md_file.read_text(encoding="utf-8"), f"pages/{md_file.relative_to(pages_dir)}")
-        if not meta.get("title"):
-            raise ValueError(f"pages/{md_file.relative_to(pages_dir)}: header needs a title")
+        source = f"pages/{md_file.relative_to(pages_dir)}"
+        meta, body = split_front_matter(md_file.read_text(encoding="utf-8"), source)
 
         prefix = f"{base_path}/{name}/"
         files = {}
@@ -306,14 +349,20 @@ def load_content_pages(config, base_path):
                     raise ValueError(f"pages/{name}/index.md: {kind} file {f!r} not found in pages/{name}/")
             files[kind] = [prefix + f for f in listed]
 
+        heading, heading_text, intro, sections = render_page(md, body, prefix, source)
+        title = str(meta.get("title") or heading_text or "")
+        if not title:
+            raise ValueError(f"{source}: needs a # heading as the first line of the text, or a title in the header")
+
         found[name] = {
             "slug": name,
-            "title": str(meta["title"]),
-            "label": str(meta.get("label") or meta["title"]),
+            "title": title,
+            "heading": heading or escape(title),
+            "intro": intro,
+            "sections": sections,
             "description": meta.get("description"),
             "css": files["css"],
             "js": files["js"],
-            "html": render_markdown(md, body, prefix),
             "meta": meta,
             "dir": entry if entry.is_dir() else None,
         }
