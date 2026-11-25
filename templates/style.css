@@ -871,10 +871,19 @@ html.is-changing .transition-main {
 }
 
 /* === CONTENT PAGES (chuntfm/content, templates/pages/content.html) === */
-/* First row: # title and intro in the middle column; then one row per ## section */
+/* First row: # title in the left column, intro beside it; then one row per ## section */
+.content-page .cell {
+    vertical-align: top;
+}
+
 .content-page .cell-label {
     white-space: normal;
     text-transform: uppercase;
+}
+
+/* Sits right under the header's 2px line, which already closes the row above */
+.content-page .row:first-child > .cell {
+    border-top: none;
 }
 
 .page-title {
@@ -883,19 +892,22 @@ html.is-changing .transition-main {
     font-weight: 700;
     letter-spacing: 0.03em;
     line-height: 1.2;
-}
-
-.page-title + .page-text {
-    margin-top: 0.75rem;
+    text-transform: none;
 }
 
 @media (max-width: 768px) {
-    #page-title-row .cell-label {
+    .page-title {
+        font-size: 1.3rem;
+    }
+
+    /* No intro: the title cell closes the row itself */
+    .page-title-only .cell-merge-right {
         display: none;
     }
 
-    .page-title {
-        font-size: 1.3rem;
+    .page-title-only .cell-label {
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--border);
     }
 }
 

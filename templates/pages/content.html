@@ -12,14 +12,20 @@
 {% endblock %}
 {% block content %}
 <div id="content-table" class="content-page"{% if content_page.js %} data-page-js="{{ content_page.js | join(' ') | e }}"{% endif %}>
-    {% call content_row("", id="page-title-row") %}
-        <h1 class="page-title">{{ content_page.heading }}</h1>
-        {%- if content_page.intro %}
-        <div class="page-text">
-{{ content_page.intro }}
+    {#- Title row: like content_row, but the # title sits in the label cell and the intro beside it #}
+    <div class="row{% if not content_page.intro %} page-title-only{% endif %}" id="page-title-row">
+        <div class="cell cell-label">
+            <h1 class="page-title">{{ content_page.heading }}</h1>
         </div>
-        {%- endif %}
-    {% endcall %}
+        <div class="cell cell-merge-right">
+            {%- if content_page.intro %}
+            <div class="page-text">
+{{ content_page.intro }}
+            </div>
+            {%- endif %}
+        </div>
+        <div class="cell cell-narrow cell-merge-left"></div>
+    </div>
     {%- for section in content_page.sections %}
     {% call content_row(section.label) %}
         <div class="page-text">
