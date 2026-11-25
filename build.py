@@ -35,6 +35,20 @@ CONTENT_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n|\Z)", re.S)
 URL_SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
+# Written at a content page's old addresses (redirect_from)
+REDIRECT_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moved to {href}</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="{url}">
+<meta http-equiv="refresh" content="0; url={href}">
+</head>
+<body><a href="{href}">{href}</a></body>
+</html>
+"""
+
 
 def apply_env_overrides(config, prefix="SITE"):
     """Recursively override config values from environment variables.
@@ -200,15 +214,14 @@ def minify_css(text):
     return text
 
 
-def generate_sitemap(config, pages):
-    """Generate a sitemap.xml from the pages list."""
+def generate_sitemap(config, paths):
+    """Generate a sitemap.xml from page paths ("" = homepage)."""
     site_url = config.get("site", {}).get("url", "").rstrip("/")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     lines = ['<?xml version="1.0" encoding="UTF-8"?>']
     lines.append('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
-    for page in pages:
-        slug = page["slug"]
-        loc = f"{site_url}/{slug + '/' if slug else ''}"
+    for path in paths:
+        loc = f"{site_url}/{path + '/' if path else ''}"
         lines.append(f"  <url><loc>{loc}</loc><lastmod>{now}</lastmod></url>")
     lines.append("</urlset>")
     return "\n".join(lines)
@@ -294,68 +307,121 @@ def render_page(md, body, prefix, source):
     return title_html, title_text, render(parts[0]), sections
 
 
-def load_content_pages(config, base_path):
-    """Read pages from the content repo (config["content"]["path"]).
+def _as_list(value):
+    """A header value as a list: missing -> [], one item -> [item]."""
+    if value is None:
+        return []
+    return list(value) if isinstance(value, (list, tuple)) else [value]
 
-    A page is pages/<name>.md, or pages/<name>/index.md with its own files
-    (css, js, images) next to it. It needs a # heading as its first line or a
-    title in the YAML header; description, css and js are optional, other
-    fields are kept in "meta". See render_page() for the page structure.
-    Returns page dicts sorted by name; [] if the content folder is missing.
+
+def _page_settings(meta, source, inherited):
+    """Combine a page's publishing settings with those of its categories.
+
+    A page can only be more hidden than its categories: listed is AND-ed and
+    the from/until window is the overlap of all windows above it.
+    """
+    if "listed" in meta and not isinstance(meta["listed"], bool):
+        raise ValueError(f"{source}: listed must be true or false")
+    try:
+        start = _parse_utc(meta["from"]) if meta.get("from") is not None else None
+        end = _parse_utc(meta["until"]) if meta.get("until") is not None else None
+    except (TypeError, ValueError):
+        raise ValueError(f"{source}: from and until must be UTC times like 2026-12-01T18:00:00Z") from None
+    if start and end and end <= start:
+        raise ValueError(f"{source}: until must be after from")
+    starts = [t for t in (inherited["from"], start) if t]
+    ends = [t for t in (inherited["until"], end) if t]
+    return {
+        "listed": inherited["listed"] and meta.get("listed", True),
+        "from": max(starts) if starts else None,
+        "until": min(ends) if ends else None,
+    }
+
+
+def _address(value, source, field):
+    """Normalize an address like "/guides/old/" to "guides/old"; each segment follows CONTENT_NAME."""
+    parts = str(value).strip("/").split("/")
+    if not all(CONTENT_NAME.match(p) for p in parts):
+        raise ValueError(f"{source}: {field} {value!r} is not a valid address "
+                         "(lowercase letters, numbers and hyphens, separated by /)")
+    return "/".join(parts)
+
+
+def load_content_pages(config, base_path, now):
+    """Read pages from the content repo (config["content"]["path"]), Hugo style.
+
+    pages/<name>.md is a page; pages/<name>/index.md is a page with its own
+    files (css, js, images) in that folder; pages/<name>/_index.md makes the
+    folder a category whose other .md files and folders are subpages, at any
+    depth. Addresses follow the folders. A page needs a # first line or a
+    title in its YAML header; see render_page() for the page structure.
+    Publishing settings (published, listed, from, until) in a category apply to
+    everything inside it. Drafts are skipped unchecked; every other page is
+    checked, and built only inside its from/until window at `now`.
+    Returns (built page dicts, skipped descriptions); ([], []) without content.
     """
     path = (config.get("content") or {}).get("path") or ""
     content_dir = ROOT / path if path else None
     if content_dir is None or not content_dir.is_dir():
         print(f"Warning: content folder {path or '(not set)'} not found, building without content pages")
-        return []
+        return [], []
     pages_dir = content_dir / "pages"
     if not pages_dir.is_dir():
-        return []
+        return [], []
 
     md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
     taken = {p["slug"] for p in config.get("pages", [])} | {"static"}
-    found = {}
-    for entry in sorted(pages_dir.iterdir()):
-        if entry.name.startswith("."):
-            continue
-        if entry.is_dir():
-            name, md_file = entry.name, entry / "index.md"
-            if not md_file.is_file():
-                raise ValueError(f"pages/{name}/: folder needs an index.md")
-        elif entry.suffix == ".md":
-            name, md_file = entry.stem, entry
-        else:
-            raise ValueError(f"pages/{entry.name}: pages/ holds only .md files and page folders")
-        if name in found:
-            raise ValueError(f"pages/{name}: exists both as {name}.md and as {name}/")
-        if not CONTENT_NAME.match(name):
-            raise ValueError(f"pages/{entry.name}: name must be lowercase letters, numbers and hyphens")
-        if name in taken:
-            raise ValueError(f"pages/{entry.name}: name {name!r} is already used by the site")
+    found = {}      # address -> page dict, every checked page incl. ones outside their dates
+    skipped = []
 
+    def add_page(md_file, address, kind, inherited):
+        """Check one page; returns its settings for a category's children, None for a draft."""
         source = f"pages/{md_file.relative_to(pages_dir)}"
         meta, body = split_front_matter(md_file.read_text(encoding="utf-8"), source)
+        if "published" in meta and not isinstance(meta["published"], bool):
+            raise ValueError(f"{source}: published must be true or false")
+        if meta.get("published") is False:
+            skipped.append(f"draft {address}")
+            return None
+        settings = _page_settings(meta, source, inherited)
+        if address in found:
+            raise ValueError(f"{source}: address /{address}/ is used twice (a .md file and a folder of the same name)")
 
-        prefix = f"{base_path}/{name}/"
+        folder = md_file.parent
+        rel = folder.relative_to(pages_dir).as_posix()
+        prefix = f"{base_path}/{rel}/" if rel != "." else f"{base_path}/"
         files = {}
-        for kind in ("css", "js"):
-            listed = meta.get(kind) or []
-            listed = [listed] if isinstance(listed, str) else listed
-            if listed and not entry.is_dir():
-                raise ValueError(f"pages/{entry.name}: {kind} needs the folder form, pages/{name}/index.md")
+        for key in ("css", "js"):
+            listed = _as_list(meta.get(key))
+            if listed and folder == pages_dir:
+                raise ValueError(f"{source}: {key} needs the folder form, pages/{address}/index.md")
             for f in listed:
-                target = (entry / f).resolve()
-                if entry.resolve() not in target.parents or not target.is_file():
-                    raise ValueError(f"pages/{name}/index.md: {kind} file {f!r} not found in pages/{name}/")
-            files[kind] = [prefix + f for f in listed]
+                target = (folder / str(f)).resolve()
+                if folder.resolve() not in target.parents or not target.is_file() or target.suffix == ".md":
+                    raise ValueError(f"{source}: {key} file {f!r} not found in pages/{rel}/")
+            files[key] = [prefix + str(f) for f in listed]
+
+        tags = _as_list(meta.get("tags"))
+        if not all(isinstance(t, (str, int, float)) and str(t) for t in tags):
+            raise ValueError(f"{source}: tags must be a name or a list of names")
+        redirects = [_address(r, source, "redirect_from") for r in _as_list(meta.get("redirect_from"))]
 
         heading, heading_text, intro, sections = render_page(md, body, prefix, source)
         title = str(meta.get("title") or heading_text or "")
         if not title:
             raise ValueError(f"{source}: needs a # heading as the first line of the text, or a title in the header")
 
-        found[name] = {
-            "slug": name,
+        # Files that go online with this page: all of a page folder, a category's own files
+        if kind == "bundle":
+            copy = [f for f in folder.rglob("*") if f.is_file() and f.suffix != ".md"
+                    and not any(p.startswith(".") for p in f.relative_to(folder).parts)]
+        elif kind == "category":
+            copy = [f for f in folder.iterdir() if f.is_file() and f.suffix != ".md" and not f.name.startswith(".")]
+        else:
+            copy = []
+
+        found[address] = {
+            "path": address,
             "title": title,
             "heading": heading or escape(title),
             "intro": intro,
@@ -363,10 +429,72 @@ def load_content_pages(config, base_path):
             "description": meta.get("description"),
             "css": files["css"],
             "js": files["js"],
+            "listed": settings["listed"],
+            "tags": [str(t) for t in tags],
+            "redirect_from": redirects,
             "meta": meta,
-            "dir": entry if entry.is_dir() else None,
+            "copy": [(f, f"{address}/{f.relative_to(folder).as_posix()}") for f in copy],
+            "from": settings["from"],
+            "until": settings["until"],
         }
-    return list(found.values())
+        return settings
+
+    def walk(folder, rel, inherited):
+        """Add the pages of pages/ (rel "") or of a category folder."""
+        for entry in sorted(folder.iterdir()):
+            if entry.name.startswith(".") or entry.name == "_index.md":
+                continue
+            shown = f"pages/{entry.relative_to(pages_dir).as_posix()}"
+            if entry.is_dir() or entry.suffix == ".md":
+                name = entry.name if entry.is_dir() else entry.stem
+                if not CONTENT_NAME.match(name):
+                    raise ValueError(f"{shown}: name must be lowercase letters, numbers and hyphens")
+                if not rel and name in taken:
+                    raise ValueError(f"{shown}: name {name!r} is already used by the site")
+                address = f"{rel}/{name}" if rel else name
+            if entry.is_dir():
+                index, branch = entry / "index.md", entry / "_index.md"
+                if index.is_file() and branch.is_file():
+                    raise ValueError(f"{shown}/: has both index.md and _index.md, keep one")
+                if branch.is_file():
+                    settings = add_page(branch, address, "category", inherited)
+                    if settings is not None:
+                        walk(entry, address, settings)
+                elif index.is_file():
+                    extra = [f for f in entry.rglob("*.md") if f != index]
+                    if extra:
+                        raise ValueError(f"pages/{extra[0].relative_to(pages_dir).as_posix()}: {shown}/ is a "
+                                         "single page (index.md); rename index.md to _index.md to give it subpages")
+                    add_page(index, address, "bundle", inherited)
+                else:
+                    raise ValueError(f"{shown}/: needs index.md (one page) or _index.md (a category with subpages)")
+            elif entry.suffix == ".md":
+                add_page(entry, address, "single", inherited)
+            elif not rel:
+                raise ValueError(f"{shown}: pages/ holds only .md files and page folders")
+            # else: a category's own file, published with the category page
+
+    walk(pages_dir, "", {"listed": True, "from": None, "until": None})
+
+    # Redirects must not land on a page, a site page or each other
+    redirect_owner = {}
+    for page in found.values():
+        for old in page["redirect_from"]:
+            if old.split("/")[0] in taken or old in found or old in redirect_owner:
+                other = redirect_owner.get(old)
+                what = f"the redirect of /{other}/" if other else "a page"
+                raise ValueError(f"pages/{page['path']}: redirect_from /{old}/ clashes with {what}")
+            redirect_owner[old] = page["path"]
+
+    built = []
+    for page in found.values():
+        if page["from"] and now < page["from"]:
+            skipped.append(f"scheduled {page['path']}")
+        elif page["until"] and now >= page["until"]:
+            skipped.append(f"expired {page['path']}")
+        else:
+            built.append(page)
+    return built, skipped
 
 
 def build():
@@ -406,8 +534,10 @@ def build():
     print(f"Logo: {logo['name']} ({logo['src']})")
 
     # Content pages from the content repo (read before dist is cleared, so errors keep the old build)
-    content_pages = load_content_pages(config, base_path)
-    print(f"Content pages: {', '.join(p['slug'] for p in content_pages) or 'none'}")
+    now = _parse_utc(build_now) if build_now else datetime.now(timezone.utc)
+    content_pages, skipped = load_content_pages(config, base_path, now)
+    built = ", ".join(p["path"] for p in content_pages) or "none"
+    print(f"Content pages: {built}" + (f" (skipped: {', '.join(skipped)})" if skipped else ""))
 
     # Build client config (exclude sensitive data like email, and the local content path)
     client_config = json.loads(json.dumps(config))
@@ -467,22 +597,28 @@ def build():
             page_dir.mkdir(parents=True, exist_ok=True)
             (page_dir / "index.html").write_text(html)
 
-    # Render content pages: dist/{name}/index.html, plus the page folder's own files
+    # Render content pages: dist/{path}/index.html, their own files, and redirects from old addresses
+    site_url = config.get("site", {}).get("url", "").rstrip("/")
     for content_page in content_pages:
         html = env.get_template("pages/content.html").render(
             config=config,
             config_json=config_json,
-            current_page=content_page["slug"],
+            current_page=content_page["path"],
             random_quote=random_quote,
             logo=logo,
             content_page=content_page,
         )
-        page_dir = DIST / content_page["slug"]
-        if content_page["dir"]:
-            shutil.copytree(content_page["dir"], page_dir, ignore=shutil.ignore_patterns("index.md", ".*"))
-        else:
-            page_dir.mkdir()
+        page_dir = DIST / content_page["path"]
+        page_dir.mkdir(parents=True, exist_ok=True)
+        for src, dest in content_page["copy"]:
+            (DIST / dest).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, DIST / dest)
         (page_dir / "index.html").write_text(html)
+        href = escape(f"{base_path}/{content_page['path']}/")
+        for old in content_page["redirect_from"]:
+            (DIST / old).mkdir(parents=True, exist_ok=True)
+            (DIST / old / "index.html").write_text(REDIRECT_PAGE.format(
+                href=href, url=escape(f"{site_url}/{content_page['path']}/")))
 
     # Render 404
     page_404 = env.get_template("404.html").render(
@@ -514,7 +650,7 @@ def build():
                 js_file.write_text(minify_js(js_file.read_text()))
 
     # Generate sitemap
-    sitemap = generate_sitemap(config, pages + content_pages)
+    sitemap = generate_sitemap(config, [p["slug"] for p in pages] + [p["path"] for p in content_pages if p["listed"]])
     (DIST / "sitemap.xml").write_text(sitemap)
 
     # Copy favicon to root for browser default requests

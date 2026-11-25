@@ -3,6 +3,9 @@
 {% block title %}{{ content_page.title | e }} - {{ config.site.title }}{% endblock %}
 {% block description %}{{ (content_page.description or config.site.description) | e }}{% endblock %}
 {% block head %}
+{%- if not content_page.listed %}
+    <meta name="robots" content="noindex">
+{%- endif %}
 {%- for href in content_page.css %}
     <link rel="stylesheet" href="{{ href | e }}">
 {%- endfor %}
