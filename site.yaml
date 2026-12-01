@@ -87,9 +87,9 @@ logo:
       invert_dark: true
 
 title:
-  # Site title swaps, resolved at build time like the logo (UTC). The first
-  # enabled entry whose dates include the build time wins; from/until are
-  # optional. title: fixed name. pick_from: list, one picked per page load.
+  # Site title swaps. The first enabled entry whose dates (UTC, optional)
+  # include the current time wins, checked in the visitor's browser on each
+  # page load. title: fixed name. pick_from: list, one picked per page load.
   overrides:
     - name: "yunk"
       enabled: true

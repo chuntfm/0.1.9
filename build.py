@@ -285,16 +285,30 @@ def build():
     logo["src"] = logo_url(logo["src"], assets, local)
     print(f"Logo: {logo['name']} ({logo['src']})")
 
-    # Site title: scheduled swaps resolved at build time
-    title = resolve_title(config, _parse_utc(build_now) if build_now else None)
+    # Site title: the HTML gets the swap active at build time; the page
+    # checks site.title_swaps against the visitor's clock on each load
+    title_now = _parse_utc(build_now) if build_now else datetime.now(timezone.utc)
+    default_title = config["site"]["title"]
+    title = resolve_title(config, title_now)
     if title is None:
-        print(f"Title: default ({config['site']['title']})")
+        print(f"Title: default ({default_title})")
     elif "title" in title:
         config["site"]["title"] = title["title"]
         print(f"Title: {title.get('name', '?')} ({title['title']})")
     else:
-        config["site"]["random_titles"] = list(title["pick_from"])
         print(f"Title: {title.get('name', '?')} (random from {len(title['pick_from'])} names)")
+    swaps = []
+    for entry in (config.get("title") or {}).get("overrides") or []:
+        if not entry.get("enabled", True):
+            continue
+        if entry.get("until") and _parse_utc(entry["until"]) <= title_now:
+            continue
+        swap = {k: entry[k] for k in ("title", "pick_from") if k in entry}
+        for k in ("from", "until"):
+            if entry.get(k):
+                swap[k] = _parse_utc(entry[k]).strftime("%Y-%m-%dT%H:%M:%SZ")
+        swaps.append(swap)
+    config["site"]["title_swaps"] = {"default": default_title, "overrides": swaps}
 
     # Build client config (exclude sensitive data like email)
     client_config = json.loads(json.dumps(config))
