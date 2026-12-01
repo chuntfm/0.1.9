@@ -65,6 +65,16 @@
         </a>
         <div class="cell" id="header-title">
             <h1><span id="site-title">{{ config.site.title }}</span><span id="jukebox-label">JUKEBOX</span></h1>
+            {% if config.site.random_titles %}
+            <script>
+                (function () {
+                    var site = window.SITE_CONFIG.site;
+                    var names = site.random_titles;
+                    site.title = names[Math.floor(Math.random() * names.length)];
+                    document.getElementById("site-title").textContent = site.title;
+                })();
+            </script>
+            {% endif %}
         </div>
         <div class="cell cell-narrow" id="header-counter">
             <span id="day-counter"><a href="/" class="counter-link">chunt.org</a></span>
