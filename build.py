@@ -158,6 +158,47 @@ def resolve_logo(config, now=None):
     return chosen
 
 
+def resolve_title(config, now=None):
+    """Pick the site title swap for this build.
+
+    config["title"]["overrides"] is a list of entries:
+
+        title:
+          overrides:
+            - name: "yunk"
+              enabled: true          # optional, default true
+              title: "YunkFM"        # fixed name, or
+              pick_from: ["A", "B"]  # one picked at random per page load
+              from: "2026-12-02T00:00:00Z"   # optional
+              until: "2026-12-05T00:00:00Z"  # optional
+
+    An enabled entry is active when from <= now < until (ISO 8601, UTC);
+    a missing bound is open. The first active entry wins.
+    Returns that entry, or None to keep config["site"]["title"].
+    """
+    cfg = config.get("title") or {}
+    now = _parse_utc(now) if now else datetime.now(timezone.utc)
+    chosen = None
+
+    for entry in cfg.get("overrides") or []:
+        if not entry.get("enabled", True):
+            continue
+        label = entry.get("name", "?")
+        if ("title" in entry) == ("pick_from" in entry):
+            raise ValueError(f"title override {label!r}: set exactly one of title or pick_from")
+        if "pick_from" in entry and not entry["pick_from"]:
+            raise ValueError(f"title override {label!r}: pick_from is empty")
+        start = _parse_utc(entry["from"]) if entry.get("from") else None
+        end = _parse_utc(entry["until"]) if entry.get("until") else None
+        if start and end and end <= start:
+            raise ValueError(f"title override {label!r}: until must be after from")
+        active = (start is None or start <= now) and (end is None or now < end)
+        if active and chosen is None:
+            chosen = entry
+
+    return chosen
+
+
 def _parse_utc(value):
     """Parse an ISO 8601 timestamp; naive values are taken as UTC."""
     if isinstance(value, datetime):
@@ -244,10 +285,22 @@ def build():
     logo["src"] = logo_url(logo["src"], assets, local)
     print(f"Logo: {logo['name']} ({logo['src']})")
 
+    # Site title: scheduled swaps resolved at build time
+    title = resolve_title(config, _parse_utc(build_now) if build_now else None)
+    if title is None:
+        print(f"Title: default ({config['site']['title']})")
+    elif "title" in title:
+        config["site"]["title"] = title["title"]
+        print(f"Title: {title.get('name', '?')} ({title['title']})")
+    else:
+        config["site"]["random_titles"] = list(title["pick_from"])
+        print(f"Title: {title.get('name', '?')} (random from {len(title['pick_from'])} names)")
+
     # Build client config (exclude sensitive data like email)
     client_config = json.loads(json.dumps(config))
     if "links" in client_config and "email" in client_config["links"]:
         del client_config["links"]["email"]
+    client_config.pop("title", None)
 
     config_json = json.dumps(client_config, indent=2)
 
