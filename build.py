@@ -358,11 +358,13 @@ def _as_list(value):
 def _page_settings(meta, source, inherited):
     """Combine a page's publishing settings with those of its categories.
 
-    A page can only be more hidden than its categories: listed is AND-ed and
-    the from/until window is the overlap of all windows above it.
+    A page can only be more hidden than its categories: listed: false
+    (category lists) and noindex: true (noindex tag, not in the sitemap) carry
+    down, and the from/until window is the overlap of all windows above it.
     """
-    if "listed" in meta and not isinstance(meta["listed"], bool):
-        raise ValueError(f"{source}: listed must be true or false")
+    for key in ("listed", "noindex"):
+        if key in meta and not isinstance(meta[key], bool):
+            raise ValueError(f"{source}: {key} must be true or false")
     try:
         start = _parse_utc(meta["from"]) if meta.get("from") is not None else None
         end = _parse_utc(meta["until"]) if meta.get("until") is not None else None
@@ -374,6 +376,7 @@ def _page_settings(meta, source, inherited):
     ends = [t for t in (inherited["until"], end) if t]
     return {
         "listed": inherited["listed"] and meta.get("listed", True),
+        "noindex": inherited["noindex"] or meta.get("noindex", False),
         "from": max(starts) if starts else None,
         "until": min(ends) if ends else None,
     }
@@ -396,10 +399,10 @@ def load_content_pages(config, base_path, now):
     folder a category whose other .md files and folders are subpages, at any
     depth. Addresses follow the folders. A page needs a # first line or a
     title in its YAML header; see render_page() for the page structure.
-    Publishing settings (published, listed, from, until) in a category apply to
+    Publishing settings (published, listed, noindex, from, until) in a category apply to
     everything inside it. Drafts are skipped unchecked; every other page is
     checked, and built only inside its from/until window at `now`.
-    menu (true = title, or a word) puts a listed page on the record's outer band;
+    menu (true = title, or a word) puts a page on the record's pages band, listed or not;
     show_subpages in a category lists its listed children; weight orders both.
     Returns (built page dicts, skipped descriptions, menu entries); empty lists
     without content.
@@ -464,8 +467,6 @@ def load_content_pages(config, base_path, now):
             menu = str(menu).strip()
         else:
             raise ValueError(f"{source}: menu must be true, false or the word to show")
-        if menu and not settings["listed"]:
-            raise ValueError(f"{source}: an unlisted page can't be in the menu")
         weight = meta.get("weight", 0)
         if isinstance(weight, bool) or not isinstance(weight, (int, float)):
             raise ValueError(f"{source}: weight must be a number")
@@ -494,6 +495,7 @@ def load_content_pages(config, base_path, now):
             "css": files["css"],
             "js": files["js"],
             "listed": settings["listed"],
+            "noindex": settings["noindex"],
             "tags": [str(t) for t in tags],
             "redirect_from": redirects,
             "meta": meta,
@@ -542,7 +544,7 @@ def load_content_pages(config, base_path, now):
                 raise ValueError(f"{shown}: pages/ holds only .md files and page folders")
             # else: a category's own file, published with the category page
 
-    walk(pages_dir, "", {"listed": True, "from": None, "until": None})
+    walk(pages_dir, "", {"listed": True, "noindex": False, "from": None, "until": None})
 
     # Redirects must not land on a page, a site page or each other
     redirect_owner = {}
@@ -757,7 +759,7 @@ def build():
                 js_file.write_text(minify_js(js_file.read_text()))
 
     # Generate sitemap
-    sitemap = generate_sitemap(config, [p["slug"] for p in pages] + [p["path"] for p in content_pages if p["listed"]])
+    sitemap = generate_sitemap(config, [p["slug"] for p in pages] + [p["path"] for p in content_pages if not p["noindex"]])
     (DIST / "sitemap.xml").write_text(sitemap)
 
     # Copy favicon to root for browser default requests
