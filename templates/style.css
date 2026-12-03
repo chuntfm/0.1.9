@@ -571,6 +571,11 @@ html.js #record-row:not(.open) #record-fold {
     width: 100%;
 }
 
+/* Content pages in the menu add a fourth list, like the fourth band on the record */
+#links-list.with-pages {
+    grid-template-columns: repeat(4, 1fr);
+}
+
 #links-list[hidden] {
     display: none;
 }
@@ -951,6 +956,20 @@ html.is-changing .transition-main {
 
 .content-page a:hover {
     color: var(--highlight);
+}
+
+/* Subpages of a category (show_subpages: true) */
+.subpage-list {
+    list-style: none;
+}
+
+.subpage-list li + li {
+    margin-top: 0.6rem;
+}
+
+.subpage-description {
+    display: block;
+    opacity: 0.7;
 }
 
 .page-text img {

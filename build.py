@@ -399,16 +399,19 @@ def load_content_pages(config, base_path, now):
     Publishing settings (published, listed, from, until) in a category apply to
     everything inside it. Drafts are skipped unchecked; every other page is
     checked, and built only inside its from/until window at `now`.
-    Returns (built page dicts, skipped descriptions); ([], []) without content.
+    menu (true = title, or a word) puts a listed page on the record's outer band;
+    show_subpages in a category lists its listed children; weight orders both.
+    Returns (built page dicts, skipped descriptions, menu entries); empty lists
+    without content.
     """
     path = (config.get("content") or {}).get("path") or ""
     content_dir = ROOT / path if path else None
     if content_dir is None or not content_dir.is_dir():
         print(f"Warning: content folder {path or '(not set)'} not found, building without content pages")
-        return [], []
+        return [], [], []
     pages_dir = content_dir / "pages"
     if not pages_dir.is_dir():
-        return [], []
+        return [], [], []
 
     md = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
     taken = {p["slug"] for p in config.get("pages", [])} | {"static"}
@@ -452,6 +455,26 @@ def load_content_pages(config, base_path, now):
         if not title:
             raise ValueError(f"{source}: needs a # heading as the first line of the text, or a title in the header")
 
+        menu = meta.get("menu", False)
+        if menu is True:
+            menu = title
+        elif menu is False or menu is None:
+            menu = None
+        elif isinstance(menu, (str, int, float)) and str(menu).strip():
+            menu = str(menu).strip()
+        else:
+            raise ValueError(f"{source}: menu must be true, false or the word to show")
+        if menu and not settings["listed"]:
+            raise ValueError(f"{source}: an unlisted page can't be in the menu")
+        weight = meta.get("weight", 0)
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+            raise ValueError(f"{source}: weight must be a number")
+        show_subpages = meta.get("show_subpages", False)
+        if not isinstance(show_subpages, bool):
+            raise ValueError(f"{source}: show_subpages must be true or false")
+        if show_subpages and kind != "category":
+            raise ValueError(f"{source}: show_subpages only works in a category's _index.md")
+
         # Files that go online with this page: all of a page folder, a category's own files
         if kind == "bundle":
             copy = [f for f in folder.rglob("*") if f.is_file() and f.suffix != ".md"
@@ -477,6 +500,10 @@ def load_content_pages(config, base_path, now):
             "copy": [(f, f"{address}/{f.relative_to(folder).as_posix()}") for f in copy],
             "from": settings["from"],
             "until": settings["until"],
+            "menu": menu,
+            "weight": weight,
+            "show_subpages": show_subpages,
+            "subpages": [],
         }
         return settings
 
@@ -535,7 +562,18 @@ def load_content_pages(config, base_path, now):
             skipped.append(f"expired {page['path']}")
         else:
             built.append(page)
-    return built, skipped
+
+    # Category lists (show_subpages) and the record menu: built, listed pages by weight, then address
+    def order(p):
+        return (p["weight"], p["path"])
+
+    for page in built:
+        if page["show_subpages"]:
+            children = [c for c in built if c["listed"] and c["path"].rpartition("/")[0] == page["path"]]
+            page["subpages"] = [{"path": c["path"], "title": c["title"], "description": c["description"]}
+                                for c in sorted(children, key=order)]
+    menu = [{"path": p["path"], "word": p["menu"]} for p in sorted((p for p in built if p["menu"]), key=order)]
+    return built, skipped, menu
 
 
 def build():
@@ -600,7 +638,7 @@ def build():
     config["site"]["title_swaps"] = {"default": default_title, "overrides": swaps}
 
     # Content pages from the content repo (read before dist is cleared, so errors keep the old build)
-    content_pages, skipped = load_content_pages(config, base_path, title_now)
+    content_pages, skipped, content_menu = load_content_pages(config, base_path, title_now)
     built = ", ".join(p["path"] for p in content_pages) or "none"
     print(f"Content pages: {built}" + (f" (skipped: {', '.join(skipped)})" if skipped else ""))
 
@@ -650,6 +688,7 @@ def build():
             config_json=config_json,
             current_page=current_page,
             random_quote=random_quote,
+            content_menu=content_menu,
             logo=logo,
             **extra,
         )
@@ -671,6 +710,7 @@ def build():
             config_json=config_json,
             current_page=content_page["path"],
             random_quote=random_quote,
+            content_menu=content_menu,
             logo=logo,
             content_page=content_page,
         )
@@ -692,6 +732,7 @@ def build():
         config_json=config_json,
         current_page="404",
         random_quote=random_quote,
+        content_menu=content_menu,
         logo=logo,
     )
     (DIST / "404.html").write_text(page_404)
