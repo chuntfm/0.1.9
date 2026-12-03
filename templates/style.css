@@ -893,16 +893,16 @@ html.is-changing .transition-main {
 
 .page-title {
     font-family: var(--font-heading);
-    font-size: 1.5rem;
+    font-size: 1.3rem;
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.08em;
     line-height: 1.2;
-    text-transform: none;
+    text-transform: uppercase;
 }
 
 @media (max-width: 768px) {
     .page-title {
-        font-size: 1.3rem;
+        font-size: 1.15rem;
     }
 
     /* No intro: the title cell closes the row itself */
