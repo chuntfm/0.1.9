@@ -3,7 +3,7 @@
 {% block title %}{{ content_page.title | e }} - {{ config.site.title }}{% endblock %}
 {% block description %}{{ (content_page.description or config.site.description) | e }}{% endblock %}
 {% block head %}
-{%- if not content_page.listed %}
+{%- if content_page.noindex %}
     <meta name="robots" content="noindex">
 {%- endif %}
 {%- for href in content_page.css %}
