@@ -121,6 +121,69 @@ html.shutters-open body {
     background-color: transparent;
 }
 
+/* Paint day (drip.js): a layer over the page that scrolls with it, clicks pass through.
+   The --drip-* tones are the matte paint: the logo's color and two softly lighter tones. */
+#drip-layer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 900;
+    --drip-body: #101010;
+    --drip-mid: #1e1e1e;
+    --drip-light: #2e2e2e;
+}
+
+:root[data-theme="dark"] #drip-layer {
+    --drip-body: #d0d0d0;
+    --drip-mid: #dcdcdc;
+    --drip-light: #e8e8e8;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) #drip-layer {
+        --drip-body: #d0d0d0;
+        --drip-mid: #dcdcdc;
+        --drip-light: #e8e8e8;
+    }
+}
+
+#drip-layer canvas,
+#drip-layer .drip-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+#drip-trails {
+    width: 100%;
+    z-index: 2;
+}
+
+#drip-layer .drip-head {
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 40% 34%, var(--drip-light) 0, var(--drip-mid) 32%, var(--drip-body) 72%);
+    box-shadow: 0 0 3px var(--drip-body);
+    will-change: transform;
+    z-index: 3;
+}
+
+/* The first drop: narrower at the top */
+#drip-layer .drip-fall {
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    z-index: 4;
+}
+
+#drip-logo {
+    z-index: 1;
+}
+
 /* === SKIP LINK === */
 .skip-link {
     position: absolute;

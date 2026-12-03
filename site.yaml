@@ -68,6 +68,22 @@ shutters:
   minute: 11
   duration: 12
 
+# Paint day (drip.js): start_delay seconds after the page loads, a drop of paint falls
+# on the logo, which melts like a thick blob of paint. More drops follow
+# (drops_per_minute) and their paint runs down over the logo and older paint. Drips run
+# from the logo and from the line under the header down the page, while from <= now <
+# until (UTC, checked in the visitor's browser). Paint builds up until reload. Drip
+# rates count per 1000 px of screen width. ?drip=1 shows it any time, ?drip=off hides it.
+drip:
+  enabled: true
+  from: "2026-12-04T00:00:00Z"
+  until: "2026-12-05T00:00:00Z"
+  start_delay: 10
+  drops_per_minute: 2
+  opening_drips: 20
+  drips_per_minute: 6
+  updates_per_second: 30
+
 # Menu record. seconds_per_turn sets the slow 33 and 45 rpm speeds.
 record:
   seconds_per_turn:
