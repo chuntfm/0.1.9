@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "macros.html" import content_row %}
+{% block title %}{{ content_page.title | e }} - {{ config.site.title }}{% endblock %}
+{% block description %}{{ (content_page.description or config.site.description) | e }}{% endblock %}
+{% block head %}
+{%- if not content_page.listed %}
+    <meta name="robots" content="noindex">
+{%- endif %}
+{%- for href in content_page.css %}
+    <link rel="stylesheet" href="{{ href | e }}">
+{%- endfor %}
+{% endblock %}
+{% block content %}
+<div id="content-table" class="content-page"{% if content_page.js %} data-page-js="{{ content_page.js | join(' ') | e }}"{% endif %}>
+    {#- Title row: like content_row, but the # title sits in the label cell and the intro beside it #}
+    <div class="row{% if not content_page.intro %} page-title-only{% endif %}" id="page-title-row">
+        <div class="cell cell-label">
+            <h1 class="page-title">{{ content_page.heading }}</h1>
+        </div>
+        <div class="cell cell-merge-right">
+            {%- if content_page.intro %}
+            <div class="page-text">
+{{ content_page.intro }}
+            </div>
+            {%- endif %}
+        </div>
+        <div class="cell cell-narrow cell-merge-left"></div>
+    </div>
+    {%- for section in content_page.sections %}
+    {% call content_row(section.label) %}
+        <div class="page-text">
+{{ section.html }}
+        </div>
+    {% endcall %}
+    {%- endfor %}
+</div>
+{% endblock %}

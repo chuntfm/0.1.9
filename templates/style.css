@@ -870,6 +870,128 @@ html.is-changing .transition-main {
     margin-bottom: 1rem;
 }
 
+/* === CONTENT PAGES (chuntfm/content, templates/pages/content.html) === */
+/* First row: # title in the left column, intro beside it; then one row per ## section */
+.content-page .cell {
+    vertical-align: top;
+}
+
+.content-page .cell-label {
+    white-space: normal;
+    text-transform: uppercase;
+}
+
+/* Sits right under the header's 2px line, which already closes the row above */
+.content-page .row:first-child > .cell {
+    border-top: none;
+}
+
+.page-title {
+    font-family: var(--font-heading);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
+    text-transform: none;
+}
+
+@media (max-width: 768px) {
+    .page-title {
+        font-size: 1.3rem;
+    }
+
+    /* No intro: the title cell closes the row itself */
+    .page-title-only .cell-merge-right {
+        display: none;
+    }
+
+    .page-title-only .cell-label {
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--border);
+    }
+}
+
+.page-text > * + * {
+    margin-top: 0.75rem;
+}
+
+.page-text h1,
+.page-text h2,
+.page-text h3,
+.page-text h4 {
+    font-family: var(--font-heading);
+    letter-spacing: 0.05em;
+    line-height: 1.25;
+}
+
+.page-text h1 { font-size: 1.4rem; }
+.page-text h2 { font-size: 1.2rem; }
+.page-text h3,
+.page-text h4 { font-size: 1rem; }
+
+.page-text > * + h1,
+.page-text > * + h2,
+.page-text > * + h3,
+.page-text > * + h4 {
+    margin-top: 1.5rem;
+}
+
+.page-text ul,
+.page-text ol {
+    padding-left: 1.5rem;
+}
+
+.page-text li + li {
+    margin-top: 0.25rem;
+}
+
+.content-page a {
+    color: inherit;
+}
+
+.content-page a:hover {
+    color: var(--highlight);
+}
+
+.page-text img {
+    max-width: 100%;
+    height: auto;
+}
+
+.page-text code {
+    font-size: 0.9em;
+}
+
+.page-text pre {
+    overflow-x: auto;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+}
+
+.page-text blockquote {
+    padding-left: 1rem;
+    border-left: 1px solid var(--border);
+}
+
+.page-text table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+}
+
+.page-text th,
+.page-text td {
+    border: 1px solid var(--border);
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+}
+
+.page-text hr {
+    border: none;
+    border-top: 1px solid var(--border);
+}
+
 /* === ROW BORDER VARIANTS === */
 
 /* "label" borders: merge body + spacer (border between col1 and col2 only) */

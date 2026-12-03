@@ -17,7 +17,8 @@
 
         var plugins = [];
         if (typeof SwupHeadPlugin !== "undefined") {
-            plugins.push(new SwupHeadPlugin());
+            // awaitAssets: a content page's own CSS has loaded before the page shows
+            plugins.push(new SwupHeadPlugin({ awaitAssets: true }));
         }
 
         var swup = new Swup({
@@ -34,6 +35,11 @@
             }
         });
 
+        // Content page scripts clean up on this event before the page is left
+        swup.hooks.on("visit:start", function () {
+            window.dispatchEvent(new CustomEvent("chunt:page-leave"));
+        });
+
         // Re-init schedule content after each page swap
         swup.hooks.on("page:view", function () {
             if (typeof window.__initSchedule === "function") {
@@ -41,6 +47,9 @@
             }
             if (typeof window.__initArchive === "function") {
                 window.__initArchive();
+            }
+            if (typeof window.__initPageScripts === "function") {
+                window.__initPageScripts();
             }
 
             // Update counter and document title
