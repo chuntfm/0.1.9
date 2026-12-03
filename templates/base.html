@@ -66,6 +66,25 @@
         </a>
         <div class="cell" id="header-title">
             <h1><span id="site-title">{{ config.site.title }}</span><span id="jukebox-label">JUKEBOX</span></h1>
+            {% if config.site.title_swaps.overrides %}
+            <script>
+                (function () {
+                    var site = window.SITE_CONFIG.site;
+                    var swaps = site.title_swaps;
+                    var now = Date.now();
+                    var name = swaps["default"];
+                    for (var i = 0; i < swaps.overrides.length; i++) {
+                        var s = swaps.overrides[i];
+                        if (s.from && now < Date.parse(s.from)) continue;
+                        if (s.until && now >= Date.parse(s.until)) continue;
+                        name = s.pick_from ? s.pick_from[Math.floor(Math.random() * s.pick_from.length)] : s.title;
+                        break;
+                    }
+                    site.title = name;
+                    document.getElementById("site-title").textContent = name;
+                })();
+            </script>
+            {% endif %}
         </div>
         <div class="cell cell-narrow" id="header-counter">
             <span id="day-counter"><a href="/" class="counter-link">chunt.org</a></span>

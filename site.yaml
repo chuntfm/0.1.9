@@ -91,6 +91,20 @@ logo:
       until: "2026-11-02T00:00:00Z"
       invert_dark: true
 
+title:
+  # Site title swaps. The first enabled entry whose dates (UTC, optional)
+  # include the current time wins, checked in the visitor's browser on each
+  # page load. title: fixed name. pick_from: list, one picked per page load.
+  overrides:
+    - name: "yunk"
+      enabled: true
+      title: "YunkFM"
+      from: "2026-12-02T00:00:00Z"
+      until: "2026-12-05T00:00:00Z"
+    - name: "random"
+      enabled: false
+      pick_from: []
+
 polling:
   now_playing: 30
   schedule_upnext: 60
