@@ -133,12 +133,20 @@
             </div>
             <nav id="links-expanded" aria-label="Site navigation">
                 <div id="record-host"></div>
-                <div id="links-list">
+                <div id="links-list"{% if content_menu %} class="with-pages"{% endif %}>
                     <ul>
                         {% for page in nav_pages %}
                         <li><a href="/{{ page.slug ~ '/' if page.slug else '' }}" class="nav-link" data-slug="{{ page.slug }}"{% if page.slug == current_slug %} aria-current="page"{% endif %}>{{ page.nav_name | upper }}</a></li>
                         {% endfor %}
                     </ul>
+                    {%- if content_menu %}
+                    {#- Content pages with menu in their header (chuntfm/content): their own band on the record #}
+                    <ul>
+                        {% for item in content_menu %}
+                        <li><a href="{{ config.site.base_path }}/{{ item.path }}/" class="nav-link" data-slug="{{ item.path }}"{% if item.path == current_slug %} aria-current="page"{% endif %}>{{ item.word | upper | e }}</a></li>
+                        {% endfor %}
+                    </ul>
+                    {%- endif %}
                     <ul>
                         {% for link in config.links.primary %}
                         <li><a href="{{ link.url }}" target="_blank" rel="noopener" class="nav-link">{{ link.name | upper }}</a></li>

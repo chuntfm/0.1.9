@@ -1,7 +1,8 @@
 (function () {
     "use strict";
 
-    // The menu as a vinyl record: the fishe as spindle hole, a label, three bands of links.
+    // The menu as a vinyl record: the fishe as spindle hole, a label, three bands of links
+    // (four when content pages are in the menu).
     // Built from the link list in the page, which stays the no-JS fallback and the list view.
     // The record turns as one drawn layer, so spinning doesn't redraw its text; the fishe sits on top.
     // The loop only runs while the record is open, on screen and moving.
@@ -27,13 +28,23 @@
     var DOUBLE_PRESS = 500;
     var EYE_BOX = "103.728 144.043 737.583 582.787";
     var EYE = "M 472.17 145.561 C 315.54 145.561 178.79 261.991 105.63 435.031 C 127.32 486.321 154.59 532.631 186.3 572.411 L 186.3 435.031 C 221.98 435.031 250.91 463.961 250.91 499.641 L 250.91 639.141 C 259.75 646.571 268.81 653.571 278.06 660.111 L 278.06 435.031 C 313.74 435.031 342.67 463.961 342.67 499.641 L 342.67 696.871 C 351.9 700.931 361.28 704.571 370.77 707.761 L 370.77 549.881 C 406.45 549.881 435.38 578.811 435.38 614.491 L 435.38 722.341 C 447.5 723.771 459.77 724.501 472.17 724.501 C 628.8 724.501 765.55 608.071 838.71 435.031 C 765.55 261.991 628.8 145.561 472.17 145.561 Z M 645.72 558.191 C 577.7 558.191 522.56 503.051 522.56 435.031 C 522.56 367.011 577.7 311.871 645.72 311.871 C 713.74 311.871 768.88 367.011 768.88 435.031 C 768.88 503.051 713.73 558.191 645.72 558.191 Z";
+    // Site pages, primary links, secondary links
     var BANDS = [
         { inner: 52, outer: 100, size: 21, weight: 700, phase: -52 },
         { inner: 100, outer: 147, size: 15.5, weight: 400, phase: 12 },
         { inner: 147, outer: 197, size: 15.5, weight: 400, phase: -24 }
     ];
+    // With content pages in the menu (a fourth list), their band sits right outside the site pages
+    var BANDS_WITH_PAGES = [
+        { inner: 52, outer: 94, size: 19, weight: 700, phase: -52 },
+        { inner: 94, outer: 129, size: 14, weight: 700, phase: 30 },
+        { inner: 129, outer: 163, size: 13.5, weight: 400, phase: 12 },
+        { inner: 163, outer: 197, size: 13.5, weight: 400, phase: -24 }
+    ];
     var LABEL_RADIUS = 52;
     var RIM_RADIUS = 197;
+    var FILL = 2 / 3;      // share of a band's circle its words may take before they shrink
+    var MIN_SIZE = 10;     // smallest font size a crowded band shrinks to
 
     var svg = null;
     var rings = [];
@@ -227,8 +238,15 @@
         var ring = { g: g, angle: band.phase, home: band.phase, inner: band.inner, outer: band.outer };
         rings.push(ring);
 
+        // Words shrink when they would take more than FILL of the circle (base depends on size)
         var mid = (band.inner + band.outer) / 2;
-        var base = mid - 0.36 * band.size;
+        var unit = links.map(function (link) {
+            return measure(link.textContent, band.weight);
+        });
+        var perSize = unit.reduce(function (sum, w) { return sum + w; }, 0);
+        var fit = FILL * 2 * Math.PI * mid / (perSize + FILL * 2 * Math.PI * 0.36);
+        var size = Math.max(MIN_SIZE, Math.min(band.size, fit));
+        var base = mid - 0.36 * size;
         var id = "record-path-" + index;
         el("path", {
             id: id,
@@ -236,10 +254,10 @@
             fill: "none"
         }, g);
 
-        var widths = links.map(function (link) {
-            return measure(link.textContent, band.weight) * band.size;
+        var widths = unit.map(function (w) {
+            return w * size;
         });
-        var total = widths.reduce(function (sum, w) { return sum + w; }, 0);
+        var total = perSize * size;
         var gap = (2 * Math.PI * base - total) / links.length;
         var offset = gap / 2;
 
@@ -250,8 +268,8 @@
             var word = addWord(g, link, ring);
             word.__deg = (a0 + a1) * 90 / Math.PI;
             el("path", { d: arc(mid, a0 - pad, a1 + pad), "class": "record-hit", "stroke-width": band.outer - band.inner }, word);
-            el("path", { d: arc(base - band.size * 0.3, a0, a1 - 0.1 * band.size / base), "class": "record-underline" }, word);
-            var text = el("text", { "class": "record-word", "font-size": band.size, "font-weight": band.weight }, word);
+            el("path", { d: arc(base - size * 0.3, a0, a1 - 0.1 * size / base), "class": "record-underline" }, word);
+            var text = el("text", { "class": "record-word", "font-size": size, "font-weight": band.weight }, word);
             el("textPath", { href: "#" + id, startOffset: offset.toFixed(2) }, text).textContent = link.textContent;
             offset += widths[i] + gap;
         });
@@ -385,8 +403,9 @@
         el("circle", { r: RIM_RADIUS, "class": "record-grab" }, svg);
         el("circle", { r: RIM_RADIUS, "class": "record-rim" }, svg);
         el("circle", { r: LABEL_RADIUS, "class": "record-label" }, svg);
-        BANDS.forEach(function (band, i) {
-            if (i < BANDS.length - 1) el("circle", { r: band.outer, "class": "record-line" }, svg);
+        var bands = groups.length > BANDS.length ? BANDS_WITH_PAGES : BANDS;
+        bands.forEach(function (band, i) {
+            if (i < bands.length - 1) el("circle", { r: band.outer, "class": "record-line" }, svg);
             if (groups[i]) drawBand(band, i, Array.prototype.slice.call(groups[i].querySelectorAll("a")));
         });
         drawEye();

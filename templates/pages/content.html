@@ -33,5 +33,14 @@
         </div>
     {% endcall %}
     {%- endfor %}
+    {%- if content_page.subpages %}
+    {% call content_row("Pages") %}
+        <ul class="subpage-list">
+            {%- for sub in content_page.subpages %}
+            <li><a href="{{ config.site.base_path }}/{{ sub.path }}/">{{ sub.title | e }}</a>{% if sub.description %}<span class="subpage-description">{{ sub.description | e }}</span>{% endif %}</li>
+            {%- endfor %}
+        </ul>
+    {% endcall %}
+    {%- endif %}
 </div>
 {% endblock %}
