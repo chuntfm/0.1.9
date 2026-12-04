@@ -20,11 +20,11 @@
     // On touch screens the drips run along gravity from the tilt sensor. iOS asks for
     // permission on the first tap.
     //
-    // ?drip=1 runs it regardless of the dates; ?drip=off turns it off for that load.
+    // ?drip=1 runs it regardless of the dates and of Reduce Motion; ?drip=off turns it
+    // off for that load.
 
     var cfg = (window.SITE_CONFIG || {}).drip;
     if (!cfg || !cfg.enabled) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     var logo = document.getElementById("logo");
     if (!logo || logo.getAttribute("data-logo") !== "default") return;
@@ -37,6 +37,7 @@
     }
     if (arg === "off") return;
     var forced = arg !== null;
+    if (!forced && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     var from = cfg.from ? Date.parse(cfg.from) : -Infinity;
     var until = cfg.until ? Date.parse(cfg.until) : Infinity;
