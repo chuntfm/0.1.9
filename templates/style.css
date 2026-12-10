@@ -1356,7 +1356,8 @@ html.is-changing .transition-main {
     font-size: 1rem;
     letter-spacing: 0.08em;
     color: var(--fg);
-    padding: 0.3rem 0;
+    padding: 0;
+    line-height: 1.35; /* one text line of the row, as in the tz row */
     outline: none;
 }
 
