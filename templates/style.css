@@ -274,6 +274,7 @@ html.shutters-open body {
 #header-logo {
     text-align: center;
     width: 24%;
+    touch-action: manipulation;
 }
 
 #logo {
@@ -281,14 +282,108 @@ html.shutters-open body {
     height: auto;
 }
 
-:root[data-theme="dark"] #logo:not(.no-invert) {
+:root[data-theme="dark"] #logo:not(.no-invert),
+:root[data-theme="dark"] .logo-walker:not(.no-invert) {
     filter: invert(1);
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) #logo:not(.no-invert) {
+    :root:not([data-theme="light"]) #logo:not(.no-invert),
+    :root:not([data-theme="light"]) .logo-walker:not(.no-invert) {
         filter: invert(1);
     }
+}
+
+/* === LOGO WALK (walk.js) === */
+html.logo-gone #logo {
+    visibility: hidden;
+}
+
+#logo-walk-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 950;
+}
+
+/* 1em = the logo's width, --legs = leg length below the logo, both set by walk.js */
+.logo-walker {
+    position: absolute;
+}
+
+.logo-walker-lift {
+    transition: transform 0.45s ease-out;
+}
+
+.logo-walker img {
+    display: block;
+    position: relative;
+    width: 1em;
+}
+
+.logo-walker-leg {
+    position: absolute;
+    top: 0.735em;
+    width: 0.04em;
+    height: calc(0.055em + var(--legs));
+    margin-left: -0.02em;
+    background: #000;
+    transform-origin: 50% 0;
+    transform: scaleY(0);
+    transition: transform 0.45s ease-out;
+}
+
+.logo-walker-leg:first-child {
+    left: 0.343em;
+}
+
+.logo-walker-leg + .logo-walker-leg {
+    left: 0.653em;
+}
+
+.logo-walker-shoe {
+    position: absolute;
+    bottom: 0;
+    left: -0.025em;
+    width: 0.17em;
+    height: 0.075em;
+    background: #000;
+    border-radius: 40% 60% 15% 15% / 90% 100% 10% 10%;
+}
+
+.logo-walker.no-invert .logo-walker-leg,
+.logo-walker.no-invert .logo-walker-shoe {
+    background: var(--fg);
+}
+
+.logo-walker.up .logo-walker-leg {
+    transform: none;
+}
+
+.logo-walker.walking .logo-walker-leg {
+    animation: logo-walk-leg 0.19s ease-in-out infinite alternate;
+}
+
+.logo-walker.walking .logo-walker-leg + .logo-walker-leg {
+    animation-delay: -0.19s;
+}
+
+.logo-walker.walking .logo-walker-bob {
+    animation: logo-walk-bob 0.38s linear infinite;
+}
+
+@keyframes logo-walk-leg {
+    from { transform: rotate(24deg); }
+    to { transform: rotate(-24deg); }
+}
+
+@keyframes logo-walk-bob {
+    0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+    25%, 75% { transform: translateY(-0.025em) rotate(0deg); }
+    50% { transform: translateY(0) rotate(1.5deg); }
 }
 
 #header-title {
