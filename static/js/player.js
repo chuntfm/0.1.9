@@ -2,9 +2,8 @@
     "use strict";
 
     var config = window.SITE_CONFIG;
-    // Stream URLs, keyed by channel. Start with the configured API redirect
-    // URLs and replace them with the direct stream URLs once the API answers,
-    // so play() connects to the stream without a redirect.
+    // Stream URLs, keyed by channel. Start with the direct URLs set at build
+    // time and replace them with the API's once it answers.
     var streams = { default: config.streams.default, jukebox: config.streams.jukebox };
     var currentStream = "default";
     var channelIds = { default: 1, jukebox: 2 };
