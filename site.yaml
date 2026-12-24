@@ -28,9 +28,11 @@ api:
   now_playing: "/fm/channels/1/now-playing"
   mixcloud_archive: "https://assets.chunt.org/mixcloud_archive.slim.json"
 
+# Direct stream URLs, used when the API does not answer. The build and the
+# player each replace them with the API's default stream per channel.
 streams:
-  default: "https://api.chunt.org/fm/channels/1/stream/default/play"
-  jukebox: "https://api.chunt.org/fm/channels/2/stream/default/play"
+  default: "https://fm.chunt.org/stream"
+  jukebox: "https://fm.chunt.org/stream2"
 
 links:
   special:

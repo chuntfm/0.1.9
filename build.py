@@ -105,6 +105,33 @@ def fetch_json(url, timeout=5):
         return None
 
 
+STREAM_CHANNELS = {"default": 1, "jukebox": 2}
+
+
+def resolve_stream_urls(config):
+    """Replace each configured stream URL with the API's default stream for its channel.
+
+    A channel keeps its site.yaml URL when the API does not answer.
+    """
+    base = config.get("api", {}).get("base")
+    streams = config.get("streams") or {}
+    if not base:
+        return
+    for key, channel_id in STREAM_CHANNELS.items():
+        if not streams.get(key):
+            continue
+        channel = fetch_json(f"{base}/fm/channels/{channel_id}")
+        items = channel.get("streams") if isinstance(channel, dict) else None
+        source = "site.yaml"
+        if isinstance(items, list) and items:
+            chosen = next((s for s in items if isinstance(s, dict) and s.get("default")), items[0])
+            url = chosen.get("url") if isinstance(chosen, dict) else None
+            if isinstance(url, str) and url.startswith(("http://", "https://")):
+                streams[key] = url
+                source = "API"
+        print(f"Stream {key}: {streams[key]} (from {source})")
+
+
 def fetch_skegness_temperature(url):
     """Fetch current temperature from Open-Meteo. Returns celsius or None."""
     data = fetch_json(url)
@@ -588,6 +615,9 @@ def build():
 
     # Apply environment variable overrides
     apply_env_overrides(config)
+
+    # Stream URLs from the API, site.yaml values as fallback
+    resolve_stream_urls(config)
 
     # Temperature-based light mode background
     temp_url = config.get("build", {}).get("temperature_url")
