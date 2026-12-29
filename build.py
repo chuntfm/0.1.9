@@ -792,6 +792,11 @@ def build():
     sitemap = generate_sitemap(config, [p["slug"] for p in pages] + [p["path"] for p in content_pages if not p["noindex"]])
     (DIST / "sitemap.xml").write_text(sitemap)
 
+    # Message to LLMs as /llms.txt
+    llm_note = config["site"].get("llm_note")
+    if llm_note:
+        (DIST / "llms.txt").write_text(f"# {default_title}\n\n{llm_note}\n")
+
     # Copy favicon to root for browser default requests
     favicon = STATIC / "images" / "web" / "favicons" / "favicon.ico"
     if favicon.exists():

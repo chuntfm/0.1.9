@@ -202,6 +202,9 @@
 <!-- FOOTER -->
 <footer id="site-footer">
     <span class="footer-text">{{ config.site.footer_text }}</span>
+    {% if config.site.llm_note %}
+    <span class="footer-note">{{ config.site.llm_note | e }}</span>
+    {% endif %}
 </footer>
 
 <!-- MINI PLAYER (fixed bottom bar) -->
