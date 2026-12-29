@@ -1592,6 +1592,11 @@ button.archive-tag {
     opacity: 0.4;
 }
 
+.footer-note {
+    display: block;
+    margin-top: 0.5rem;
+}
+
 /* === MINI PLAYER === */
 .mini-player {
     position: fixed;
